@@ -65,8 +65,6 @@ jobs:
     needs: build-and-push
     runs-on: ubuntu-latest
     environment: production
-    env:
-      IMAGE: ${{ env.IMAGE_REPO }}:${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
@@ -78,6 +76,7 @@ jobs:
         run: aws eks update-kubeconfig --name $CLUSTER_NAME --region $AWS_REGION
       - name: Deploy
         run: |
+          IMAGE="$IMAGE_REPO:$GITHUB_SHA"
           echo "Deploying $IMAGE"
           sed -i "s|IMAGE_PLACEHOLDER|$IMAGE|" python-app/k8s/deployment.yaml
           kubectl apply -f python-app/k8s/deployment.yaml
