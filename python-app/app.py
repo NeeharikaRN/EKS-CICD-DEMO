@@ -6,7 +6,7 @@ from flask import Flask, jsonify
 app = Flask(__name__)
 
 # Change this value (v1 -> v2) during the demo to show a rolling update
-VERSION = "v1"
+VERSION = "VERSION1"
 
 
 @app.route("/")
