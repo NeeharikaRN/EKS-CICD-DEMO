@@ -12,37 +12,31 @@ on:
 permissions:
   contents: read
 
-# Cancel an older run if a newer commit arrives on the same branch
 concurrency:
   group: java-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   APP_NAME: java-demo
-  AWS_REGION: us-east-1          # <-- change to your EKS cluster region
+  IMAGE_REPO: neeharikarn9/java-demo   # same Docker Hub username as in python-cicd.yml
+  AWS_REGION: us-east-1
   CLUSTER_NAME: Demo
 
 jobs:
-  # ---------------- CI ----------------
-  lint-and-test:
+  build-and-test:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: java-app
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-
       - name: Build and unit test
         run: mvn -B verify
-
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -50,66 +44,46 @@ jobs:
           name: java-test-reports
           path: java-app/target/surefire-reports/
 
-  # ---------------- Build & push to Docker Hub ----------------
   build-and-push:
-    needs: lint-and-test
+    needs: build-and-test
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    outputs:
-      image: ${{ steps.meta.outputs.image }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set image name
-        id: meta
-        run: echo "image=${{ secrets.DOCKERHUB_USERNAME }}/${{ env.APP_NAME }}:${{ github.sha }}" >> $GITHUB_OUTPUT
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
+      - uses: docker/setup-buildx-action@v3
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: java-app
           push: true
           tags: |
-            ${{ steps.meta.outputs.image }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.APP_NAME }}:latest
+            ${{ env.IMAGE_REPO }}:${{ github.sha }}
+            ${{ env.IMAGE_REPO }}:latest
 
-  # ---------------- CD to EKS ----------------
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
-    environment: production      # add a required reviewer in repo Settings > Environments
+    environment: production   # remove this line to show Continuous Deployment (no approval)
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-
       - name: Connect kubectl to EKS
         run: aws eks update-kubeconfig --name $CLUSTER_NAME --region $AWS_REGION
-
       - name: Deploy
-        env:
-          IMAGE: ${{ needs.build-and-push.outputs.image }}
         run: |
+          IMAGE="$IMAGE_REPO:$GITHUB_SHA"
+          echo "Deploying $IMAGE"
           sed -i "s|IMAGE_PLACEHOLDER|$IMAGE|" java-app/k8s/deployment.yaml
           kubectl apply -f java-app/k8s/deployment.yaml
           kubectl rollout status deployment/$APP_NAME --timeout=300s
-
       - name: Show deployment
         run: |
           kubectl get pods -l app=$APP_NAME -o wide
