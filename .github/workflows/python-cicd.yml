@@ -18,7 +18,7 @@ concurrency:
 
 env:
   APP_NAME: python-demo
-  IMAGE_REPO: neeharikarn/python-demo   # Docker Hub <username>/<repo>
+  IMAGE_REPO: neeharikarn9/python-demo   # Docker Hub <username>/<repo>
   AWS_REGION: us-east-1
   CLUSTER_NAME: Demo
 
